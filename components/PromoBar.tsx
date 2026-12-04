@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
-import { X } from 'lucide-react';
+import { TreePine, X } from 'lucide-react';
 import { useHeroReady } from '@/components/HeroReadyProvider';
 import { services } from '@/data/services';
 import { formatRemaining, usePromo } from '@/hooks/usePromo';
@@ -11,6 +11,12 @@ import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { formatSoles } from '@/lib/format';
 
 const BAR_HEIGHT_PX = 36;
+
+/** Colors per theme. Christmas: mid green with white text (contrast about 5.5:1). */
+const THEMES = {
+  default: { bar: 'bg-[#789DFF] text-[#030303]', close: 'bg-[#789DFF] text-[#030303]/70 hover:text-[#030303]' },
+  navidad: { bar: 'bg-[#1F7A4D] text-white', close: 'bg-[#1F7A4D] text-white/75 hover:text-white' },
+} as const;
 /** Safety net in case the hero video never plays (autoplay blocked, slow network). */
 const FALLBACK_DELAY_MS = 20_000;
 
@@ -89,13 +95,19 @@ export default function PromoBar() {
     `Hasta el ${promo.endsLabel} · quedan ${formatRemaining(promo.remainingMs)}`,
   ];
   const servicesHref = isHome ? '#servicios' : '/#servicios';
+  const christmas = promo.theme === 'navidad';
+  const theme = THEMES[christmas ? 'navidad' : 'default'];
 
   const track = (copy: number) => (
     <div className="flex shrink-0 items-center" aria-hidden={copy > 0 || undefined}>
       {items.map((item, index) => (
         <span key={`${copy}-${index}`} className="flex items-center">
           <span className="whitespace-nowrap px-6">{item}</span>
-          <span aria-hidden="true" className="h-1 w-1 rounded-full bg-[#030303]/40" />
+          {christmas ? (
+            <TreePine aria-hidden="true" className="h-[18px] w-[18px] shrink-0 text-[#E4F8EA]" strokeWidth={2.25} />
+          ) : (
+            <span aria-hidden="true" className="h-1 w-1 rounded-full bg-[#030303]/40" />
+          )}
         </span>
       ))}
     </div>
@@ -111,7 +123,7 @@ export default function PromoBar() {
           exit={{ y: '-100%' }}
           transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
           style={{ height: BAR_HEIGHT_PX }}
-          className="fixed inset-x-0 top-0 z-[55] flex items-center overflow-hidden bg-[#789DFF] text-[#030303]"
+          className={`fixed inset-x-0 top-0 z-[55] flex items-center overflow-hidden ${theme.bar}`}
           role="region"
           aria-label="Promoción vigente"
         >
@@ -135,7 +147,7 @@ export default function PromoBar() {
               setDismissed(true);
             }}
             aria-label="Cerrar promoción"
-            className="flex h-full w-10 shrink-0 items-center justify-center bg-[#789DFF] text-[#030303]/70 transition-colors hover:text-[#030303]"
+            className={`flex h-full w-10 shrink-0 items-center justify-center transition-colors ${theme.close}`}
           >
             <X className="h-4 w-4" />
           </button>

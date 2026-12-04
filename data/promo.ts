@@ -1,6 +1,8 @@
 import type { Service } from '@/data/services';
 
 export type Promo = {
+  /** Aspecto de la tira superior: 'navidad' = verde con arbolitos. Por defecto, azul. */
+  theme?: 'default' | 'navidad';
   /** Texto principal de la tira. */
   message: string;
   /** Fin de la promoción, con la zona horaria de Lima (-05:00). Al pasar esta hora,
@@ -17,9 +19,10 @@ export type Promo = {
  * Para apagarla antes de tiempo: `export const promo: Promo | null = null;`
  * --------------------------------------------------------------------------------- */
 export const promo: Promo | null = {
-  message: 'Precios especiales en páginas web, tiendas y sistemas',
-  endsAt: '2026-11-30T23:59:59-05:00',
-  endsLabel: '30 de noviembre',
+  theme: 'navidad',
+  message: 'Precios navideños en páginas web, tiendas y sistemas',
+  endsAt: '2026-12-10T23:59:59-05:00',
+  endsLabel: '10 de diciembre',
   prices: {
     landing: 449,
     ecommerce: 1499,
