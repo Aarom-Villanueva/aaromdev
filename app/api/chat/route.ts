@@ -4,6 +4,7 @@ import { clientIp, createRateLimiter, sameOrigin } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 30;
 
 /* ---------------------------------------------------------------------------------
  * Chat con IA del asistente de la web (Google Gemini, plan gratuito).
@@ -20,8 +21,12 @@ const MAX_TURNS = 12;
 const MAX_CHARS = 500;
 const DEFAULT_MODEL = 'gemini-flash-lite-latest';
 /** Modelos de respaldo si el principal está saturado. Se pueden cambiar con GEMINI_FALLBACK_MODELS (separados por coma). */
-const FALLBACK_MODELS = 'gemini-flash-latest,gemini-2.5-flash-lite';
-const ATTEMPT_TIMEOUT_MS = 8_000;
+const FALLBACK_MODELS = 'gemini-3.5-flash-lite,gemini-flash-latest,gemini-3.6-flash';
+const ATTEMPT_TIMEOUT_MS = 7_000;
+/** Si todos los modelos están saturados, espera esto y hace una segunda vuelta. */
+const RETRY_DELAY_MS = 1_500;
+/** Tiempo máximo total buscando respuesta antes de rendirse. */
+const TOTAL_BUDGET_MS = 22_000;
 const CONTACT_TAG = '[[CONTACTO]]';
 
 const perMinute = createRateLimiter(8, 60 * 1000);
@@ -72,14 +77,19 @@ export async function POST(request: Request) {
         .filter(Boolean)
     )
   );
-  const payload = {
+  const basePayload = {
     systemInstruction: { parts: [{ text: buildSystemPrompt() }] },
     contents: turns.map((turn) => ({ role: turn.role === 'assistant' ? 'model' : 'user', parts: [{ text: turn.content }] })),
-    generationConfig: { temperature: 0.2, maxOutputTokens: 300 },
   };
+  // Los modelos Gemini más nuevos rechazan "temperature"; si un modelo responde 400, se reintenta sin ella.
+  const withTemperature = { ...basePayload, generationConfig: { temperature: 0.2, maxOutputTokens: 300 } };
+  const withoutTemperature = { ...basePayload, generationConfig: { maxOutputTokens: 300 } };
 
+  const started = Date.now();
   let busy = false;
-  for (const model of models) {
+
+  /** Pide una respuesta a un modelo. Devuelve el texto, o el código de error. */
+  async function ask(model: string, payload: object): Promise<{ reply?: string; status?: number }> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), ATTEMPT_TIMEOUT_MS);
     try {
@@ -87,37 +97,49 @@ export async function POST(request: Request) {
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key as string },
           signal: controller.signal,
           body: JSON.stringify(payload),
         }
       );
-
       if (!response.ok) {
         console.error(`[chat] ${model} respondió`, response.status, (await response.text()).slice(0, 300));
-        if (response.status === 429) busy = true;
-        // 400/401/403 = problema de la clave o de la petición: otro modelo no lo arregla.
-        if ([400, 401, 403].includes(response.status)) break;
-        continue;
+        return { status: response.status };
       }
-
-      const data = (await response.json()) as {
-        candidates?: { content?: { parts?: { text?: string }[] } }[];
-      };
-      let reply = (data.candidates?.[0]?.content?.parts ?? [])
-        .map((part) => part.text ?? '')
-        .join('')
-        .trim();
-      if (!reply) continue;
-
-      const showContact = reply.includes(CONTACT_TAG);
-      reply = reply.split(CONTACT_TAG).join('').trim();
-      return NextResponse.json({ reply, showContact });
+      const data = (await response.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+      const reply = (data.candidates?.[0]?.content?.parts ?? []).map((part) => part.text ?? '').join('').trim();
+      return reply ? { reply } : { status: 0 };
     } catch (error) {
       console.error(`[chat] Error llamando a ${model}:`, error instanceof Error ? error.message : error);
+      return { status: 0 };
     } finally {
       clearTimeout(timeout);
     }
+  }
+
+  // Dos vueltas: si en la primera todos están saturados, se espera un momento y se reintenta.
+  let pending = models;
+  for (let round = 0; round < 2 && pending.length; round++) {
+    if (round > 0) await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    const retryLater: string[] = [];
+    for (const model of pending) {
+      if (Date.now() - started > TOTAL_BUDGET_MS) break;
+      let result = await ask(model, withTemperature);
+      if (result.status === 400) result = await ask(model, withoutTemperature);
+      if (result.reply) {
+        const showContact = result.reply.includes(CONTACT_TAG);
+        const reply = result.reply.split(CONTACT_TAG).join('').trim();
+        return NextResponse.json({ reply, showContact });
+      }
+      // 401/403 = la clave no sirve: ningún modelo lo va a arreglar.
+      if (result.status === 401 || result.status === 403) {
+        return NextResponse.json({ error: 'unavailable' }, { status: 503 });
+      }
+      if (result.status === 429) busy = true;
+      // 404 = el modelo ya no existe: no vale la pena reintentarlo.
+      if (result.status !== 404 && result.status !== 400) retryLater.push(model);
+    }
+    pending = retryLater;
   }
 
   return NextResponse.json({ error: busy ? 'busy' : 'unavailable' }, { status: 503 });
