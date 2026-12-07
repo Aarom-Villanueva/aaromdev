@@ -13,21 +13,40 @@
  * Instalación (una sola vez):
  *  1. Crea una hoja nueva en sheets.google.com, por ejemplo "Clientes de mi web".
  *  2. Menú Extensiones → Apps Script. Borra lo que haya y pega TODO este archivo.
- *  3. Cambia SECRET por una clave larga inventada por ti (letras y números, sin espacios).
- *  4. Guarda (icono de disco). Arriba elige la función "probar" y dale a Ejecutar:
- *     Google te pedirá permisos: acéptalos con tu cuenta.
- *     Debe aparecer una fila de prueba en "Visitantes", "Conversaciones" y "Clientes" (bórralas luego).
+ *  3. Guarda (icono de disco). Arriba elige la función "configurar" y dale a Ejecutar:
+ *     Google te pedirá permisos: acéptalos con tu cuenta. En el registro de ejecución
+ *     aparece tu clave secreta (se guarda sola en el script, no hay que escribirla aquí).
+ *  4. Elige la función "probar" y Ejecutar: debe aparecer una fila de prueba en
+ *     "Visitantes", "Conversaciones" y "Clientes" (bórralas luego).
  *  5. Implementar → Nueva implementación → tipo "Aplicación web".
  *     Ejecutar como: Yo. Quién tiene acceso: Cualquier usuario.
  *     Copia la URL que termina en /exec.
- *  6. En tu proyecto pon esa URL en LEADS_WEBHOOK_URL y la clave en LEADS_WEBHOOK_SECRET.
+ *  6. En Vercel pon esa URL en LEADS_WEBHOOK_URL y la clave del paso 3 en LEADS_WEBHOOK_SECRET.
+ *     Si olvidaste la clave, ejecuta "verClave".
  *
  * Si cambias este script, vuelve a Implementar → Gestionar implementaciones → editar →
  * Nueva versión, para que la URL use el código nuevo.
  */
 
-const SECRET = 'CAMBIA-ESTA-CLAVE-POR-UNA-LARGA';
-const SEND_EMAIL = false;
+/** La clave secreta vive en las propiedades del script, no en el código. */
+function secret() {
+  return PropertiesService.getScriptProperties().getProperty('SECRET') || '';
+}
+
+/** Ejecuta esto una vez: crea la clave secreta y la muestra en el registro. */
+function configurar() {
+  let value = secret();
+  if (!value) {
+    value = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+    PropertiesService.getScriptProperties().setProperty('SECRET', value);
+  }
+  Logger.log('Tu clave secreta (LEADS_WEBHOOK_SECRET): ' + value);
+}
+
+function verClave() {
+  Logger.log('LEADS_WEBHOOK_SECRET: ' + (secret() || '(aún no creada: ejecuta configurar)'));
+}
+const SEND_EMAIL = true;
 const NOTIFY_EMAIL = 'aaromvillanueva18@gmail.com';
 
 const CHAT_HEADERS = ['Fecha', 'Conversación', 'Origen', 'Pregunta del visitante', 'Respuesta del asistente', '¿Vio precio?', '¿Se mostró el formulario?'];
@@ -41,7 +60,7 @@ function doPost(e) {
   } catch (err) {
     return reply({ ok: false, error: 'json' });
   }
-  if (!data || data.secret !== SECRET) return reply({ ok: false, error: 'secret' });
+  if (!data || !secret() || data.secret !== secret()) return reply({ ok: false, error: 'secret' });
 
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -109,7 +128,7 @@ function probar() {
   doPost({
     postData: {
       contents: JSON.stringify({
-        secret: SECRET, type: 'chat', sessionId: 'prueba', source: 'prueba',
+        secret: secret(), type: 'chat', sessionId: 'prueba', source: 'prueba',
         question: '¿Cuánto cuesta una tienda online?', reply: 'Desde S/1,499 hasta el 10 de diciembre.', sawPrice: true, contactShown: false,
       }),
     },
@@ -117,7 +136,7 @@ function probar() {
   const result = doPost({
     postData: {
       contents: JSON.stringify({
-        secret: SECRET, type: 'lead', sessionId: 'prueba', source: 'prueba', interest: 'Prueba del asistente',
+        secret: secret(), type: 'lead', sessionId: 'prueba', source: 'prueba', interest: 'Prueba del asistente',
         name: 'Cliente de prueba', business: 'Tienda de prueba', phone: '51900000000', email: '',
         summary: 'Rubro: prueba\nNecesita: comprobar la instalación\nServicio sugerido: ninguno\nInterés: bajo, es una prueba',
         transcript: 'Cliente: Hola\nAsistente: ¡Hola! Esto es una prueba.',
