@@ -11,6 +11,7 @@ export const dynamic = 'force-dynamic';
  * Variables de entorno (Vercel → Settings → Environment Variables):
  *   GEMINI_API_KEY  (obligatoria) clave creada en https://aistudio.google.com
  *   GEMINI_MODEL    (opcional) por defecto "gemini-flash-lite-latest"
+ *   GEMINI_FALLBACK_MODELS (opcional) respaldos separados por coma si el principal está saturado
  *
  * Sin clave, responde 503 y la web ofrece escribir por WhatsApp.
  * --------------------------------------------------------------------------------- */
@@ -18,6 +19,9 @@ export const dynamic = 'force-dynamic';
 const MAX_TURNS = 12;
 const MAX_CHARS = 500;
 const DEFAULT_MODEL = 'gemini-flash-lite-latest';
+/** Modelos de respaldo si el principal está saturado. Se pueden cambiar con GEMINI_FALLBACK_MODELS (separados por coma). */
+const FALLBACK_MODELS = 'gemini-flash-latest,gemini-2.5-flash-lite';
+const ATTEMPT_TIMEOUT_MS = 8_000;
 const CONTACT_TAG = '[[CONTACTO]]';
 
 const perMinute = createRateLimiter(8, 60 * 1000);
@@ -60,47 +64,61 @@ export async function POST(request: Request) {
     console.error('[chat] Falta GEMINI_API_KEY.');
     return NextResponse.json({ error: 'unavailable' }, { status: 503 });
   }
-  const model = process.env.GEMINI_MODEL || DEFAULT_MODEL;
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15_000);
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  // Si un modelo está saturado (503), limitado (429) o tarda demasiado, se prueba el siguiente.
+  const models = Array.from(
+    new Set(
+      [process.env.GEMINI_MODEL || DEFAULT_MODEL, ...(process.env.GEMINI_FALLBACK_MODELS ?? FALLBACK_MODELS).split(',')]
+        .map((name) => name.trim())
+        .filter(Boolean)
+    )
+  );
   const payload = {
     systemInstruction: { parts: [{ text: buildSystemPrompt() }] },
     contents: turns.map((turn) => ({ role: turn.role === 'assistant' ? 'model' : 'user', parts: [{ text: turn.content }] })),
     generationConfig: { temperature: 0.2, maxOutputTokens: 300 },
   };
-  const call = (body: object) =>
-    fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      signal: controller.signal,
-      body: JSON.stringify(body),
-    });
-  try {
-    const response = await call(payload);
 
-    if (!response.ok) {
-      console.error('[chat] Gemini respondió', response.status, (await response.text()).slice(0, 300));
-      return NextResponse.json({ error: response.status === 429 ? 'busy' : 'unavailable' }, { status: 503 });
+  let busy = false;
+  for (const model of models) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), ATTEMPT_TIMEOUT_MS);
+    try {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          signal: controller.signal,
+          body: JSON.stringify(payload),
+        }
+      );
+
+      if (!response.ok) {
+        console.error(`[chat] ${model} respondió`, response.status, (await response.text()).slice(0, 300));
+        if (response.status === 429) busy = true;
+        // 400/401/403 = problema de la clave o de la petición: otro modelo no lo arregla.
+        if ([400, 401, 403].includes(response.status)) break;
+        continue;
+      }
+
+      const data = (await response.json()) as {
+        candidates?: { content?: { parts?: { text?: string }[] } }[];
+      };
+      let reply = (data.candidates?.[0]?.content?.parts ?? [])
+        .map((part) => part.text ?? '')
+        .join('')
+        .trim();
+      if (!reply) continue;
+
+      const showContact = reply.includes(CONTACT_TAG);
+      reply = reply.split(CONTACT_TAG).join('').trim();
+      return NextResponse.json({ reply, showContact });
+    } catch (error) {
+      console.error(`[chat] Error llamando a ${model}:`, error instanceof Error ? error.message : error);
+    } finally {
+      clearTimeout(timeout);
     }
-
-    const data = (await response.json()) as {
-      candidates?: { content?: { parts?: { text?: string }[] } }[];
-    };
-    let reply = (data.candidates?.[0]?.content?.parts ?? [])
-      .map((part) => part.text ?? '')
-      .join('')
-      .trim();
-    if (!reply) return NextResponse.json({ error: 'unavailable' }, { status: 503 });
-
-    const showContact = reply.includes(CONTACT_TAG);
-    reply = reply.split(CONTACT_TAG).join('').trim();
-    return NextResponse.json({ reply, showContact });
-  } catch (error) {
-    console.error('[chat] Error llamando a Gemini:', error instanceof Error ? error.message : error);
-    return NextResponse.json({ error: 'unavailable' }, { status: 503 });
-  } finally {
-    clearTimeout(timeout);
   }
+
+  return NextResponse.json({ error: busy ? 'busy' : 'unavailable' }, { status: 503 });
 }
