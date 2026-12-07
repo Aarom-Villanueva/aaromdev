@@ -28,6 +28,10 @@ const RETRY_DELAY_MS = 1_500;
 /** Tiempo máximo total buscando respuesta antes de rendirse. */
 const TOTAL_BUDGET_MS = 22_000;
 const CONTACT_TAG = '[[CONTACTO]]';
+/** Antes de esta cantidad de mensajes del visitante, el formulario solo sale si lo pide. */
+const MIN_TURNS_FOR_FORM = 3;
+/** Frases con las que el visitante pide claramente hablar con Aarom o avanzar. */
+const CONTACT_INTENT = /(hablar|contact|whats|wsp|llam|escrib|empez|empiez|contrat|me interesa|lo quiero|la quiero|c[oó]mo (hago|sigo|empiezo|empezamos|contrato|pago)|separar|agendar|mis datos|mi n[uú]mero|reuni[oó]n|videollamada)/i;
 
 const perMinute = createRateLimiter(8, 60 * 1000);
 const perDay = createRateLimiter(60, 24 * 60 * 60 * 1000);
@@ -127,7 +131,11 @@ export async function POST(request: Request) {
       let result = await ask(model, withTemperature);
       if (result.status === 400) result = await ask(model, withoutTemperature);
       if (result.reply) {
-        const showContact = result.reply.includes(CONTACT_TAG);
+        const userTurns = turns.filter((turn) => turn.role === 'user');
+        const lastQuestion = userTurns[userTurns.length - 1]?.content ?? '';
+        // No saltar al formulario al inicio: solo si ya conversaron o si la persona lo pide.
+        const showContact =
+          result.reply.includes(CONTACT_TAG) && (userTurns.length >= MIN_TURNS_FOR_FORM || CONTACT_INTENT.test(lastQuestion));
         const reply = result.reply.split(CONTACT_TAG).join('').trim();
         return NextResponse.json({ reply, showContact });
       }
