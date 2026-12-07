@@ -3,10 +3,11 @@
 import { Reveal, StaggerReveal, fadeUp } from '@/components/motion/Reveal';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, Check, Clock, LayoutGrid, Monitor, Store } from 'lucide-react';
+import { ArrowRight, Check, Clock, LayoutGrid, Monitor, ShieldCheck, Store } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { WhatsAppIcon } from '@/components/social/SocialLinks';
 import { buildWhatsAppUrl } from '@/data/contact';
+import { guarantees } from '@/data/process';
 import { services } from '@/data/services';
 import type { Service } from '@/data/services';
 import { usePromo } from '@/hooks/usePromo';
@@ -144,9 +145,23 @@ export default function ServicesSection() {
           <h2 className="text-headline mb-6 max-w-2xl text-white">Una solución para cada etapa de tu negocio</h2>
         </Reveal>
         <Reveal delay={0.1}>
-          <p className="text-body-large mb-16 max-w-2xl text-white/45">
+          <p className="text-body-large mb-10 max-w-2xl text-white/45">
             Desde tu primera página web hasta una tienda online o un sistema a medida.
           </p>
+        </Reveal>
+
+        <Reveal delay={0.12}>
+          <ul className="mb-12 grid gap-px overflow-hidden rounded-2xl border border-[#789DFF]/20 bg-[#789DFF]/15 sm:grid-cols-2 lg:grid-cols-4">
+            {guarantees.map((item) => (
+              <li key={item.title} className="flex gap-3 bg-[#07080B] p-5">
+                <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#789DFF]" strokeWidth={1.75} aria-hidden="true" />
+                <div>
+                  <p className="text-sm font-semibold text-white/90">{item.title}</p>
+                  <p className="mt-1 text-[13px] leading-relaxed text-white/50">{item.description}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
         </Reveal>
 
         <StaggerReveal>

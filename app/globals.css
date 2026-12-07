@@ -398,3 +398,25 @@
   from { transform: translateX(0); }
   to { transform: translateX(-50%); }
 }
+
+/* Scroll fino del asistente de chat, del color de la marca */
+.assistant-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(120, 157, 255, 0.35) transparent;
+}
+.assistant-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.assistant-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.assistant-scroll::-webkit-scrollbar-thumb {
+  background: rgba(120, 157, 255, 0.35);
+  border-radius: 999px;
+}
+.assistant-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 157, 255, 0.6);
+}
+.assistant-scroll::-webkit-scrollbar-button {
+  display: none;
+}

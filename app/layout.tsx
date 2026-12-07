@@ -4,6 +4,7 @@ import { MotionConfig } from 'framer-motion';
 import { HeroReadyProvider } from '@/components/HeroReadyProvider';
 import Preloader from '@/components/Preloader';
 import PromoBar from '@/components/PromoBar';
+import ChatAssistant from '@/components/ChatAssistant';
 import { CONTACT_EMAIL, INSTAGRAM_URL, WHATSAPP_DISPLAY } from '@/data/contact';
 import './globals.css';
 
@@ -94,6 +95,7 @@ export default function RootLayout({
             <Preloader />
             <PromoBar />
             {children}
+            <ChatAssistant />
           </HeroReadyProvider>
         </MotionConfig>
       </body>

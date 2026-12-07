@@ -1,11 +1,12 @@
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, Check } from 'lucide-react';
 import { Reveal } from '@/components/motion/Reveal';
 import AmbientVideo from '@/components/projects/AmbientVideo';
+import PriceHint from '@/components/projects/PriceHint';
 import { WhatsAppIcon } from '@/components/social/SocialLinks';
 import { BrowserFrame, KindTag, projectHref } from '@/components/projects/ProjectCard';
 import { buildWhatsAppUrl } from '@/data/contact';
-import { categoryLabels, nextProject } from '@/data/projects';
+import { categoryLabels, kindLabels, nextProject } from '@/data/projects';
 import type { Project } from '@/data/projects';
 import { services } from '@/data/services';
 
@@ -13,77 +14,106 @@ function ambientImage(project: Project) {
   return project.media.type === 'video' ? project.media.poster : project.media.src;
 }
 
+/** Short facts row under the hero: what it is, what for, what it runs on, and how it stands. */
+function quickFacts(project: Project) {
+  const tech = (project.stack?.map((item) => item.name.split(' + ')[0]) ?? project.technologies ?? []).slice(0, 3);
+  const status = project.inDevelopment
+    ? 'En desarrollo'
+    : project.url || project.presentation
+      ? 'Publicado, puedes verlo en vivo'
+      : 'Disponible en video';
+  return [
+    { label: 'Tipo', value: kindLabels[project.kind] },
+    { label: 'Ideal para', value: categoryLabels[project.category] },
+    ...(tech.length ? [{ label: 'Tecnología', value: tech.join(' · ') }] : []),
+    { label: 'Estado', value: status },
+  ];
+}
+
 function Hero({ project, whatsappUrl }: { project: Project; whatsappUrl: string }) {
+  const highlights = (project.features ?? []).filter((feature) => !feature.planned).slice(0, 3);
+  const facts = quickFacts(project);
+
   return (
-    <section className="relative overflow-hidden bg-[#030303] pt-28 pb-20 lg:pt-36 lg:pb-28">
+    <section className="relative overflow-hidden bg-[#030303] pb-16 pt-24 lg:pb-24 lg:pt-32">
       {/* Ambient background from the project's own visual: the blurred poster everywhere,
           and on large screens a low-res copy of the video playing behind it. */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
         <img
           src={ambientImage(project)}
           alt=""
-          className="absolute left-1/2 top-[38%] h-[70%] w-[90%] -translate-x-1/2 -translate-y-1/2 scale-125 object-cover opacity-30 blur-[110px]"
+          className="absolute right-0 top-[30%] h-[70%] w-[70%] -translate-y-1/2 scale-125 object-cover opacity-30 blur-[110px]"
         />
         {project.media.type === 'video' && project.media.ambient ? (
           <AmbientVideo
             src={project.media.ambient}
-            className="absolute inset-0 h-full w-full scale-110 object-cover opacity-[0.22] blur-[36px] saturate-150"
+            className="absolute inset-0 h-full w-full scale-110 object-cover opacity-[0.18] blur-[36px] saturate-150"
           />
         ) : null}
         <div className="absolute inset-0 bg-gradient-to-b from-[#030303]/30 via-[#030303]/65 to-[#030303]" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(3,3,3,0.85),transparent_60%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(3,3,3,0.9),transparent_60%)]" />
       </div>
 
       <div className="relative mx-auto max-w-7xl px-6 lg:px-10">
         <Reveal>
           <Link
             href="/proyectos"
-            className="group mb-10 inline-flex items-center gap-2 text-[13px] font-medium text-white/50 transition-colors hover:text-white"
+            className="group mb-8 inline-flex items-center gap-2 text-[13px] font-medium text-white/50 transition-colors hover:text-white lg:mb-10"
           >
             <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
             Todos los proyectos
           </Link>
         </Reveal>
 
-        <Reveal delay={0.05}>
-          <div className="mb-6 flex flex-wrap gap-2">
-            <KindTag project={project} />
-            <span className="tag-tech">{categoryLabels[project.category]}</span>
-          </div>
-        </Reveal>
-        {/* Name on its own row so long names never run into the summary column. */}
-        <Reveal delay={0.1}>
-          <h1 className="text-display mb-8 break-words text-white lg:mb-10">{project.name}</h1>
-        </Reveal>
-
-        <div className="grid gap-8 lg:grid-cols-12 lg:items-start lg:gap-10">
-          <div className="lg:col-span-6">
-            <Reveal delay={0.15}>
-              <p className="text-body-large max-w-xl text-white/70">{project.tagline}</p>
+        {/* Text left, the project itself right: the visitor sees what it is and what to do
+            without scrolling. On phones the media comes right after the name. */}
+        <div className="grid gap-10 lg:grid-cols-12 lg:items-center lg:gap-12">
+          <div className="lg:col-span-5">
+            <Reveal delay={0.05}>
+              <div className="mb-5 flex flex-wrap gap-2">
+                <KindTag project={project} />
+                <span className="tag-tech">{categoryLabels[project.category]}</span>
+              </div>
             </Reveal>
-          </div>
-
-          <div className="lg:col-span-6">
-            <Reveal delay={0.2}>
-              <p className="mb-8 max-w-xl text-[15px] leading-relaxed text-white/55">{project.summary}</p>
+            <Reveal delay={0.1}>
+              <h1 className="mb-3 break-words text-[clamp(2.5rem,5vw,4.25rem)] font-extrabold leading-[1.02] tracking-[-0.03em] text-white">
+                {project.name}
+              </h1>
             </Reveal>
-            {project.statusNote ? (
-              <Reveal delay={0.22}>
-                <p className="mb-8 max-w-xl rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-[13px] leading-relaxed text-white/60">
-                  <span className="font-semibold text-white/80">Estado actual: </span>
-                  {project.statusNote}
-                </p>
+            <Reveal delay={0.12}>
+              <p className="mb-6 text-lg font-medium text-[#A9C5FF] lg:text-xl">{project.tagline}</p>
+            </Reveal>
+
+            <Reveal delay={0.14} className="lg:hidden">
+              <BrowserFrame
+                project={project}
+                ratio={project.media.type === 'video' ? project.media.aspectRatio : undefined}
+                fade={false}
+                className="mb-8 rounded-xl border border-white/10 shadow-[0_20px_80px_-30px_rgba(120,157,255,0.3)]"
+              />
+            </Reveal>
+
+            <Reveal delay={0.16}>
+              <p className="mb-6 max-w-xl text-[15px] leading-relaxed text-white/60">{project.summary}</p>
+            </Reveal>
+
+            {highlights.length ? (
+              <Reveal delay={0.18}>
+                <ul className="mb-7 flex flex-col gap-2.5">
+                  {highlights.map((feature) => (
+                    <li key={feature.title} className="flex items-start gap-2.5 text-sm text-white/75">
+                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#789DFF]" aria-hidden="true" />
+                      {feature.title}
+                    </li>
+                  ))}
+                </ul>
               </Reveal>
             ) : null}
-            <Reveal delay={0.25}>
+
+            <Reveal delay={0.22}>
               <div className="flex flex-wrap gap-3">
                 {project.presentation ? (
-                  <a
-                    href={project.presentation.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn-primary group"
-                  >
+                  <a href={project.presentation.url} target="_blank" rel="noopener noreferrer" className="btn-primary group">
                     {project.presentation.label}
                     <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
                   </a>
@@ -109,20 +139,43 @@ function Hero({ project, whatsappUrl }: { project: Project; whatsappUrl: string 
                   Quiero algo así
                 </a>
               </div>
+              <div className="mt-4">
+                <PriceHint category={project.category} />
+              </div>
               {project.presentation ? (
-                <p className="mt-4 max-w-xl text-[12px] leading-relaxed text-white/50">{project.presentation.note}</p>
+                <p className="mt-3 max-w-xl text-[12px] leading-relaxed text-white/45">{project.presentation.note}</p>
               ) : null}
             </Reveal>
+
+            {project.statusNote ? (
+              <Reveal delay={0.25}>
+                <p className="mt-6 max-w-xl border-l-2 border-white/15 pl-3 text-[12px] leading-relaxed text-white/45">
+                  <span className="font-semibold text-white/65">Estado actual: </span>
+                  {project.statusNote}
+                </p>
+              </Reveal>
+            ) : null}
           </div>
+
+          <Reveal delay={0.15} className="hidden lg:col-span-7 lg:block">
+            <BrowserFrame
+              project={project}
+              ratio={project.media.type === 'video' ? project.media.aspectRatio : undefined}
+              fade={false}
+              className="rounded-2xl border border-white/10 shadow-[0_30px_120px_-30px_rgba(120,157,255,0.3)]"
+            />
+          </Reveal>
         </div>
 
         <Reveal delay={0.3}>
-          <BrowserFrame
-            project={project}
-            ratio={project.media.type === 'video' ? project.media.aspectRatio : undefined}
-            fade={false}
-            className="mt-14 rounded-2xl border border-white/10 shadow-[0_30px_120px_-30px_rgba(120,157,255,0.25)] lg:mt-20"
-          />
+          <dl className="mt-12 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.07] lg:mt-16 lg:grid-cols-4">
+            {facts.map((fact) => (
+              <div key={fact.label} className="bg-[#08090B] px-5 py-4 lg:px-6 lg:py-5">
+                <dt className="mb-1 font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">{fact.label}</dt>
+                <dd className="text-sm font-medium text-white/80">{fact.value}</dd>
+              </div>
+            ))}
+          </dl>
         </Reveal>
       </div>
     </section>
