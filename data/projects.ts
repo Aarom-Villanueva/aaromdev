@@ -273,7 +273,8 @@ const allProjects: Project[] = [
       'Landing para un restaurante de cocina peruana: platos destacados con foto, carta con precios, ubicación con horarios y reservas por WhatsApp.',
     category: 'web',
     kind: 'demo',
-    // TODO: reemplazar por un video cuando esté en Cloudinary y agregar `url` (Vercel).
+    url: 'https://casa-criolla.vercel.app/',
+    // TODO: reemplazar por un video cuando esté en Cloudinary.
     media: { type: 'scroll-image', src: '/screenshots/casa-criolla.webp', width: 1200, height: 7171 },
     features: [
       {
